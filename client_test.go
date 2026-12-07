@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -116,6 +117,73 @@ func TestWithDebugInstallsDefaultLogger(t *testing.T) {
 	if c.logger == nil {
 		t.Fatal("WithDebug did not install a default logger when none was set")
 	}
+}
+
+func TestGetMethodRetainsResponseBodyReadCause(t *testing.T) {
+	tests := []struct {
+		name  string
+		cause error
+	}{
+		{
+			name:  "caller cancellation after response headers",
+			cause: context.Canceled,
+		},
+		{
+			name:  "caller deadline after response headers",
+			cause: context.DeadlineExceeded,
+		},
+		{
+			name:  "independent body failure",
+			cause: errors.New("provider body stream reset"),
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			client := NewClientWithCustomUrl("http://sdk.test", WithHTTPClient(&http.Client{
+				Transport: responseBodyFailureTransport{cause: test.cause},
+			}))
+
+			var result any
+			err := client.GetMethod(context.Background(), "/metadata", &result)
+
+			if !errors.Is(err, test.cause) {
+				t.Fatalf("error does not retain body read cause: got %v, want %v", err, test.cause)
+			}
+
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) {
+				t.Fatalf("error is not APIError: %T", err)
+			}
+			if apiErr.StatusCode != http.StatusOK {
+				t.Fatalf("status code = %d, want %d", apiErr.StatusCode, http.StatusOK)
+			}
+		})
+	}
+}
+
+type responseBodyFailureTransport struct {
+	cause error
+}
+
+func (t responseBodyFailureTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Body:       failingReadCloser{cause: t.cause},
+		Header:     make(http.Header),
+	}, nil
+}
+
+type failingReadCloser struct {
+	cause error
+}
+
+func (r failingReadCloser) Read([]byte) (int, error) {
+	return 0, r.cause
+}
+
+func (failingReadCloser) Close() error {
+	return nil
 }
 
 // preRequestCall stores arguments for a PreRequest call.

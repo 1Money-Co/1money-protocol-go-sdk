@@ -151,8 +151,10 @@ func TestPublicAPICompatibility(t *testing.T) {
 	//   - Submit outcomes as the Rust SDK classifies them: SubmitError and its
 	//     kinds, SubmitRefusal and AnswerSummary; IsKnownType is deprecated and
 	//     no longer reads a pinned catalog (issue #28). Additive only.
+	//   - APIError gained Unwrap so callers can preserve a transport cause when
+	//     response body reading fails after the HTTP response is available.
 	// It guards against unintentional drift, not intentional changes.
-	const publicAPIHash = "e4519cb408d0d22ce0f36c52098c2a57025deacc933ede2e89201b328b179d76"
+	const publicAPIHash = "b5f07a4f31d1737f43ee3e90372901b585bffb4c5df644ccf920569e12589701"
 	if gotHash := fmt.Sprintf("%x", sha256.Sum256(got)); gotHash != publicAPIHash {
 		t.Fatalf("public API hash = %s, want %s; compare `go doc -all .` with the baseline", gotHash, publicAPIHash)
 	}
