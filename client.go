@@ -336,6 +336,8 @@ type APIError struct {
 	Problem
 	// Body is the raw response body. Nil when the body could not be read.
 	Body []byte
+	// cause records a transport failure that occurred while reading the response body.
+	cause error
 }
 
 // Error implements the error interface
@@ -344,6 +346,11 @@ func (e *APIError) Error() string {
 		return fmt.Sprintf("API error: status=%d, code=%s, message=%s", e.StatusCode, e.ErrorCode, e.Message)
 	}
 	return fmt.Sprintf("API error: status=%d", e.StatusCode)
+}
+
+// Unwrap exposes the response body read failure for errors.Is and errors.As.
+func (e *APIError) Unwrap() error {
+	return e.cause
 }
 
 // handleAPIResponse is a helper function to handle API responses consistently.
@@ -363,6 +370,7 @@ func (client *Client) handleAPIResponse(ctx context.Context, method string, url 
 		processingErr = &APIError{
 			StatusCode: resp.StatusCode, // Could be 0 if error happened before getting status
 			Message:    fmt.Sprintf("failed to read response body: %v", err),
+			cause:      err,
 		}
 		// Call PostRequest hooks before returning
 		if len(client.hooks) > 0 {
